@@ -1,0 +1,56 @@
+
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: travelbook-mysql
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: travelbook
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_data:/var/lib/mysql
+    networks:
+      - travelbook-network
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot123"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: travelbook-rabbitmq
+    restart: always
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    environment:
+      RABBITMQ_DEFAULT_USER: travelbook
+      RABBITMQ_DEFAULT_PASS: travelbook123
+    networks:
+      - travelbook-network
+
+  phpmyadmin:
+    image: phpmyadmin:latest
+    container_name: travelbook-phpmyadmin
+    restart: always
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      MYSQL_ROOT_PASSWORD: root123
+    networks:
+      - travelbook-network
+
+volumes:
+  mysql_data:
+
+networks:
+  travelbook-network:
+    driver: bridge

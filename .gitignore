@@ -1,0 +1,29 @@
+
+# Eclipse
+.metadata/
+.settings/
+.classpath
+.project
+
+# VS Code
+.vscode/
+
+# Java / Maven
+target/
+*.class
+
+# Logs
+*.log
+
+# Temporary files
+backup-*/
+*.tmp
+
+# Environment variables
+.env
+.env.*
+!.env.example
+
+# Windows
+Thumbs.db
+Desktop.ini
