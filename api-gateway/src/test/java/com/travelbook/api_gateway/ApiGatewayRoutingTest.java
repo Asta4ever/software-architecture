@@ -30,7 +30,6 @@ class ApiGatewayRoutingTest {
     @DynamicPropertySource
     static void backendUri(DynamicPropertyRegistry registry) {
         String uri = "http://127.0.0.1:" + BACKEND.getAddress().getPort();
-        registry.add("travelbook.services.auth-url", () -> uri);
         registry.add("travelbook.services.booking-url", () -> uri);
         registry.add("travelbook.services.flight-url", () -> uri);
         registry.add("travelbook.services.hotel-url", () -> uri);
@@ -53,19 +52,9 @@ class ApiGatewayRoutingTest {
     }
 
     @Test
-    void routesAnonymousLoginAndForwardsBearerTokenToAuth() throws Exception {
-        assertForwarded("POST", "/api/auth/login", "{}");
-
-        HttpResponse<String> response = send("GET", "/api/auth/me", null,
-                "Authorization", "Bearer test-token");
-        assertEquals(200, response.statusCode());
-        assertEquals("GET /api/auth/me Bearer test-token", response.body());
-    }
-
-    @Test
     void proxiesFlightOpenApiAndServesSwaggerUi() throws Exception {
         for (String service : new String[] {
-                "auth", "booking", "flight", "hotel", "car", "payment"
+                "booking", "flight", "hotel", "car", "payment"
         }) {
             assertForwarded("GET", "/" + service + "/v3/api-docs", null, "GET /v3/api-docs");
         }
@@ -77,7 +66,7 @@ class ApiGatewayRoutingTest {
         HttpResponse<String> swaggerConfig = send("GET", "/v3/api-docs/swagger-config", null);
         assertEquals(200, swaggerConfig.statusCode());
         for (String service : new String[] {
-                "auth", "booking", "flight", "hotel", "car", "payment"
+                "booking", "flight", "hotel", "car", "payment"
         }) {
             assertTrue(swaggerConfig.body().contains("/" + service + "/v3/api-docs"));
         }
