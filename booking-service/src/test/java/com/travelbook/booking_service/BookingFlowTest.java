@@ -96,4 +96,44 @@ class BookingFlowTest {
         service.confirmPayment(id);
         assertEquals(BookingStatus.CANCELLED, booking.getStatus());
     }
+
+    private void verifyCancellations(int flight, int hotel, int car) {
+        verifySent("flight.cancellation.requested", flight);
+        verifySent("hotel.cancellation.requested", hotel);
+        verifySent("car.cancellation.requested", car);
+    }
+
+    @Test
+    void releasesEveryReservationWhenOneSupplierFails() {
+        confirm(BookingItemType.HOTEL, "300.00", "EUR");
+        service.failService(id, "FlightReservationFailed", UUID.randomUUID());
+        verifyCancellations(0, 1, 0);
+        assertEquals(BookingStatus.FAILED, booking.getStatus());
+    }
+
+    @Test
+    void releasesAReservationThatArrivesAfterTheFailure() {
+        service.failService(id, "FlightReservationFailed", UUID.randomUUID());
+        confirm(BookingItemType.CAR, "90.00", "EUR");
+        verifyCancellations(0, 0, 1);
+        assertEquals(BookingStatus.FAILED, booking.getStatus());
+    }
+
+    @Test
+    void refundsAPaymentThatArrivesAfterCancellation() {
+        service.cancel(id);
+        service.confirmPayment(id);
+        verifySent("payment.refund.requested", 1);
+    }
+
+    @Test
+    void keepsTheReservationOfAConfirmedTrip() {
+        confirm(BookingItemType.FLIGHT, "100.00", "EUR");
+        confirm(BookingItemType.HOTEL, "300.00", "EUR");
+        confirm(BookingItemType.CAR, "90.00", "EUR");
+        service.confirmPayment(id);
+        UUID first = booking.getItems().get(0).getProviderReservationId();
+        confirm(BookingItemType.FLIGHT, "100.00", "EUR");
+        assertEquals(first, booking.getItems().get(0).getProviderReservationId());
+    }
 }

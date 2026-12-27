@@ -55,4 +55,14 @@ public class RabbitConfig {
         template.setMessageConverter(converter);
         return template;
     }
+
+    @Bean
+    Queue cancellationQueue() {
+        return QueueBuilder.durable("flight.cancellation.requests").build();
+    }
+
+    @Bean
+    Binding cancellationBinding(TopicExchange travelbookExchange) {
+        return BindingBuilder.bind(cancellationQueue()).to(travelbookExchange).with("flight.cancellation.requested");
+    }
 }

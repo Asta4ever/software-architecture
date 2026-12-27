@@ -13,4 +13,14 @@ public class RabbitConfig {
  @Bean Binding binding(Queue queue,TopicExchange exchange){return BindingBuilder.bind(queue).to(exchange).with("car.reservation.requested");}
  @Bean Jackson2JsonMessageConverter converter(){return new Jackson2JsonMessageConverter();}
  @Bean RabbitTemplate rabbitTemplate(ConnectionFactory c,Jackson2JsonMessageConverter converter){RabbitTemplate t=new RabbitTemplate(c);t.setMessageConverter(converter);return t;}
+
+    @Bean
+    Queue cancellationQueue() {
+        return QueueBuilder.durable("car.cancellation.requests").build();
+    }
+
+    @Bean
+    Binding cancellationBinding(TopicExchange exchange) {
+        return BindingBuilder.bind(cancellationQueue()).to(exchange).with("car.cancellation.requested");
+    }
 }

@@ -19,7 +19,8 @@ public class RabbitConfig {
  @Bean Binding hotelFailedBinding(Queue bookingEvents,TopicExchange exchange){return BindingBuilder.bind(bookingEvents).to(exchange).with("hotel.reservation.failed");}
  @Bean Binding carReservedBinding(Queue bookingEvents,TopicExchange exchange){return BindingBuilder.bind(bookingEvents).to(exchange).with("car.reserved");}
  @Bean Binding carFailedBinding(Queue bookingEvents,TopicExchange exchange){return BindingBuilder.bind(bookingEvents).to(exchange).with("car.reservation.failed");}
- @Bean Binding paymentBinding(Queue bookingEvents,TopicExchange exchange){return BindingBuilder.bind(bookingEvents).to(exchange).with("payment.#");}
+ @Bean Binding paymentBinding(Queue bookingEvents,TopicExchange exchange){return BindingBuilder.bind(bookingEvents).to(exchange).with("payment.completed");}
+ @Bean Binding paymentFailedBinding(Queue bookingEvents,TopicExchange exchange){return BindingBuilder.bind(bookingEvents).to(exchange).with("payment.failed");}
  @Bean Binding dlqBinding(Queue bookingDlq,TopicExchange exchange){return BindingBuilder.bind(bookingDlq).to(exchange).with("booking.events.dlq");}
  @Bean Jackson2JsonMessageConverter converter(){return new Jackson2JsonMessageConverter();}
  @Bean RabbitTemplate rabbitTemplate(ConnectionFactory c,Jackson2JsonMessageConverter converter){RabbitTemplate t=new RabbitTemplate(c);t.setMessageConverter(converter);return t;}
