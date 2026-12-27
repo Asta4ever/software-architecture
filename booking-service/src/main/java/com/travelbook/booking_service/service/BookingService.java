@@ -12,6 +12,8 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.data.domain.*;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class BookingService {
@@ -26,22 +28,34 @@ public class BookingService {
  public BookingResponse create(CreateBookingRequest r){
   Booking b=new Booking();b.setUserId(r.userId());b.setBookingReference("TB-"+UUID.randomUUID());b.setCurrency(r.currency()==null?"EUR":r.currency().toUpperCase(Locale.ROOT));b.setStatus(BookingStatus.PENDING);b.setTotalAmount(BigDecimal.ZERO);
   b=bookings.save(b);
-  BigDecimal total=BigDecimal.ZERO;
-  for(BookingItemRequest ir:r.items()){
-   BookingItem i=new BookingItem();i.setBooking(b);i.setType(ir.type());i.setReferenceId(ir.referenceId());
-   i.setQuantity(ir.quantity()==null?1:ir.quantity());i.setUnitPrice(ir.unitPrice());i.setPrice(ir.unitPrice().multiply(BigDecimal.valueOf(i.getQuantity())));i.setCurrency(b.getCurrency());i.setStatus(BookingItemStatus.PENDING);
-   i=items.save(i);b.getItems().add(i);
-   if(ir.unitPrice()!=null)total=total.add(ir.unitPrice().multiply(BigDecimal.valueOf(i.getQuantity())));
-  }
-  b.setTotalAmount(total);b.setStatus(BookingStatus.PENDING);b.setUpdatedAt(Instant.now());b=bookings.save(b);
-  recordEvent(b,"TripRequested",Map.of("userId",b.getUserId(),"items",r.items()));
-  publish("trip.requested",b,"TripRequested",Map.of("userId",b.getUserId()));
-  for(BookingItem item:b.getItems()){
-   if(item.getType()==BookingItemType.FLIGHT) publish("flight.reservation.requested",b,"FlightReservationRequested",Map.of("flightId",item.getReferenceId(),"quantity",item.getQuantity()));
-   if(item.getType()==BookingItemType.HOTEL) publish("hotel.reservation.requested",b,"HotelReservationRequested",Map.of("roomId",item.getReferenceId(),"quantity",item.getQuantity()));
-   if(item.getType()==BookingItemType.CAR) publish("car.reservation.requested",b,"CarReservationRequested",Map.of("carId",item.getReferenceId(),"quantity",item.getQuantity()));
-  }
+  FlightSelection f=r.flight(); HotelSelection h=r.hotel(); CarSelection c=r.car();
+  addItem(b,BookingItemType.FLIGHT,f.flightId(),f.expectedPrice());
+  addItem(b,BookingItemType.HOTEL,h.roomId(),h.expectedPrice());
+  addItem(b,BookingItemType.CAR,c.carId(),c.expectedPrice());
+
+  Map<String,Object> flight=new HashMap<>();
+  flight.put("flightId",f.flightId().toString());flight.put("seats",f.seats());
+  flight.put("passengerName",f.passengerName());flight.put("passengerEmail",f.passengerEmail());
+  Map<String,Object> hotel=new HashMap<>();
+  hotel.put("roomId",h.roomId().toString());hotel.put("checkIn",h.checkIn().toString());hotel.put("checkOut",h.checkOut().toString());
+  hotel.put("rooms",h.rooms());hotel.put("guests",h.guests());
+  Map<String,Object> car=new HashMap<>();
+  car.put("carId",c.carId().toString());car.put("pickupDate",c.pickupDate().toString());car.put("returnDate",c.returnDate().toString());
+  car.put("pickupLocation",c.pickupLocation());car.put("returnLocation",c.returnLocation());
+  for(Map<String,Object> payload:List.of(flight,hotel,car))payload.put("userId",r.userId().toString());
+
+  recordEvent(b,"TripRequested",Map.of("userId",r.userId().toString(),"flight",flight,"hotel",hotel,"car",car));
+  publish("trip.requested",b,"TripRequested",Map.of("userId",r.userId().toString()));
+  publish("flight.reservation.requested",b,"FlightReservationRequested",flight);
+  publish("hotel.reservation.requested",b,"HotelReservationRequested",hotel);
+  publish("car.reservation.requested",b,"CarReservationRequested",car);
   return toResponse(b);
+ }
+ // The stored price is the expected one until the supplier confirms its own.
+ private void addItem(Booking b,BookingItemType type,UUID referenceId,BigDecimal expectedPrice){
+  BookingItem i=new BookingItem();i.setBooking(b);i.setType(type);i.setReferenceId(referenceId);
+  i.setPrice(expectedPrice);i.setCurrency(b.getCurrency());i.setStatus(BookingItemStatus.PENDING);
+  b.getItems().add(items.save(i));
  }
  @Transactional(readOnly=true) public Page<BookingResponse> list(Pageable p){return bookings.findAll(p).map(this::toResponse);}
  @Transactional(readOnly=true) public BookingResponse get(UUID id){return toResponse(bookings.findById(id).orElseThrow(()->new IllegalArgumentException("Booking not found")));}
@@ -66,16 +80,41 @@ public class BookingService {
   return events.findByBookingIdOrderByCreatedAtAsc(id);
  }
  @Transactional
+ public void confirmReservation(UUID bookingId,BookingItemType type,UUID reservationId,BigDecimal price,String currency){
+  Booking b=bookings.findById(bookingId).orElseThrow(()->new IllegalArgumentException("Booking not found"));
+  BookingItem item=b.getItems().stream().filter(i->i.getType()==type).findFirst()
+   .orElseThrow(()->new IllegalArgumentException("Booking has no "+type+" item"));
+  // Kept even for a failed trip, so that the reservation can still be cancelled.
+  item.setProviderReservationId(reservationId);
+  if(b.getStatus()!=BookingStatus.PENDING)return;
+  if(!b.getCurrency().equals(currency)){
+   failService(bookingId,type+" currency "+currency+" differs from trip currency "+b.getCurrency()+" (conversion not supported yet)",reservationId);
+   return;
+  }
+  if(price.compareTo(item.getPrice())>0){
+   failService(bookingId,type+" price rose from "+item.getPrice()+" to "+price+" "+currency,reservationId);
+   return;
+  }
+  item.setPrice(price);item.setStatus(BookingItemStatus.RESERVED);
+  if(b.getItems().stream().allMatch(i->i.getStatus()==BookingItemStatus.RESERVED)){
+   b.setTotalAmount(b.getItems().stream().map(BookingItem::getPrice).reduce(BigDecimal.ZERO,BigDecimal::add));
+   b.setStatus(BookingStatus.PAYMENT_PENDING);b.setUpdatedAt(Instant.now());
+   publish("payment.requested",b,"PaymentRequested",Map.of("amount",b.getTotalAmount().toPlainString(),"currency",b.getCurrency()));
+  }
+ }
+ @Transactional
  public void confirmPayment(UUID bookingId){
   Booking b=bookings.findById(bookingId).orElseThrow(()->new IllegalArgumentException("Booking not found"));
+  if(b.getStatus()!=BookingStatus.PAYMENT_PENDING)return;
   b.setStatus(BookingStatus.CONFIRMED);b.setUpdatedAt(Instant.now());bookings.save(b);
   recordEvent(b,"TripConfirmed",Map.of());
   publish("trip.confirmed",b,"TripConfirmed",Map.of());
  }
  @Transactional
- public void failService(UUID bookingId,String eventType,UUID reservationId){
+ public void failService(UUID bookingId,String reason,UUID reservationId){
   Booking b=bookings.findById(bookingId).orElseThrow(()->new IllegalArgumentException("Booking not found"));
-  b.setStatus(BookingStatus.FAILED);b.setUpdatedAt(Instant.now());recordEvent(b,eventType,Map.of("reservationId",reservationId));bookings.save(b);
+  if(b.getStatus()!=BookingStatus.PENDING&&b.getStatus()!=BookingStatus.PAYMENT_PENDING)return;
+  b.setStatus(BookingStatus.FAILED);b.setFailureReason(reason);b.setUpdatedAt(Instant.now());recordEvent(b,"TripFailed",Map.of("reason",reason,"reservationId",reservationId));bookings.save(b);
   cancel(bookingId);
  }
  private void recordEvent(Booking b,String type,Object payload){
@@ -84,10 +123,15 @@ public class BookingService {
  }
  private void publish(String routingKey,Booking b,String type,Object payload){
   EventEnvelope envelope=new EventEnvelope(UUID.randomUUID(),b.getId(),type,payload);
-  rabbit.convertAndSend(RabbitConfig.EXCHANGE,routingKey,envelope);
+  // Send only once the booking is committed, so a fast reply can always find it.
+  if(TransactionSynchronizationManager.isSynchronizationActive()){
+   TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+    @Override public void afterCommit(){rabbit.convertAndSend(RabbitConfig.EXCHANGE,routingKey,envelope);}
+   });
+  }else rabbit.convertAndSend(RabbitConfig.EXCHANGE,routingKey,envelope);
  }
  private BookingResponse toResponse(Booking b){
-  List<BookingItemResponse> ri=b.getItems().stream().map(i->new BookingItemResponse(i.getId(),i.getType(),i.getReferenceId(),i.getQuantity(),i.getUnitPrice(),i.getStatus().name(),i.getProviderReservationId())).toList();
-  return new BookingResponse(b.getId(),b.getUserId(),b.getStatus().name(),b.getTotalAmount(),b.getCurrency(),ri);
+  List<BookingItemResponse> ri=b.getItems().stream().map(i->new BookingItemResponse(i.getId(),i.getType(),i.getReferenceId(),i.getPrice(),i.getStatus().name(),i.getProviderReservationId())).toList();
+  return new BookingResponse(b.getId(),b.getUserId(),b.getStatus().name(),b.getTotalAmount(),b.getCurrency(),b.getFailureReason(),ri);
  }
 }

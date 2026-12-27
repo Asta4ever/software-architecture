@@ -4,9 +4,9 @@ import com.travelbook.booking_service.entity.*;
 import com.travelbook.booking_service.enums.*;
 import com.travelbook.booking_service.repository.*;
 import com.travelbook.booking_service.service.BookingService;
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -16,14 +16,12 @@ public class BookingEventListener {
     private final BookingRepository bookings;
     private final BookingEventRepository events;
     private final BookingService bookingService;
-    private final RabbitTemplate rabbitTemplate;
 
     public BookingEventListener(BookingRepository bookings, BookingEventRepository events,
-                                BookingService bookingService, RabbitTemplate rabbitTemplate) {
+                                BookingService bookingService) {
         this.bookings = bookings;
         this.events = events;
         this.bookingService = bookingService;
-        this.rabbitTemplate = rabbitTemplate;
     }
 
     @RabbitListener(queues = "booking.events.queue")
@@ -44,33 +42,28 @@ public class BookingEventListener {
         events.save(event);
 
         switch (envelope.eventType()) {
-            case "FlightReserved", "HotelReserved", "CarReserved" ->
-                markReservationConfirmed(booking, envelope.eventType());
+            case "FlightReserved" -> reserved(booking, BookingItemType.FLIGHT, envelope);
+            case "HotelReserved" -> reserved(booking, BookingItemType.HOTEL, envelope);
+            case "CarReserved" -> reserved(booking, BookingItemType.CAR, envelope);
             case "FlightReservationFailed", "HotelReservationFailed", "CarReservationFailed",
                  "PaymentFailed" ->
-                bookingService.failService(booking.getId(), envelope.eventType(), envelope.eventId());
+                bookingService.failService(booking.getId(), reason(envelope), envelope.eventId());
             case "PaymentCompleted" ->
                 bookingService.confirmPayment(booking.getId());
             default -> { }
         }
     }
 
-    private void markReservationConfirmed(Booking booking, String eventType) {
-        BookingItemType type = switch (eventType) {
-            case "FlightReserved" -> BookingItemType.FLIGHT;
-            case "HotelReserved" -> BookingItemType.HOTEL;
-            default -> BookingItemType.CAR;
-        };
-        booking.getItems().stream()
-                .filter(item -> item.getType() == type)
-                .forEach(item -> item.setStatus(BookingItemStatus.RESERVED));
-        if (booking.getItems().stream().allMatch(item -> item.getStatus() == BookingItemStatus.RESERVED)) {
-            booking.setStatus(BookingStatus.PAYMENT_PENDING);
-            rabbitTemplate.convertAndSend(
-                    RabbitConfig.EXCHANGE,
-                    "payment.requested",
-                    new EventEnvelope(UUID.randomUUID(), booking.getId(), "PaymentRequested",
-                            Map.of("amount", booking.getTotalAmount(), "currency", booking.getCurrency())));
-        }
+    private void reserved(Booking booking, BookingItemType type, EventEnvelope envelope) {
+        Map<?, ?> payload = (Map<?, ?>) envelope.payload();
+        bookingService.confirmReservation(booking.getId(), type,
+                UUID.fromString((String) payload.get("reservationId")),
+                new BigDecimal((String) payload.get("price")),
+                (String) payload.get("currency"));
+    }
+
+    private String reason(EventEnvelope envelope) {
+        Object reason = envelope.payload() instanceof Map<?, ?> payload ? payload.get("reason") : null;
+        return reason == null ? envelope.eventType() : envelope.eventType() + ": " + reason;
     }
 }
