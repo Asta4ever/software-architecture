@@ -31,7 +31,7 @@ public class CarService {
  }
  @Transactional public CarReservation reserve(CarReservationRequest r){
   if(!r.returnDate().isAfter(r.pickupDate()))throw new IllegalArgumentException("returnDate must be after pickupDate");
-  Car c=carRepository.findById(r.carId()).orElseThrow(()->new ResourceNotFoundException("Car not found"));
+  Car c=carRepository.findForUpdate(r.carId()).orElseThrow(()->new ResourceNotFoundException("Car not found"));
   if(!c.isAvailable())throw new IllegalArgumentException("Car is not available");
   if(reservationRepository.overlaps(c.getId(),r.pickupDate().atStartOfDay(),r.returnDate().atStartOfDay(),CarReservationStatus.CANCELLED))throw new IllegalArgumentException("Car is already reserved for these dates");
   long days=ChronoUnit.DAYS.between(r.pickupDate(),r.returnDate());

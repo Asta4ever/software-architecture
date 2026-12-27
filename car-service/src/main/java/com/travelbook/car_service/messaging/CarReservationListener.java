@@ -10,6 +10,7 @@ import java.util.Map;
 import java.util.UUID;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -27,6 +28,7 @@ public class CarReservationListener {
 
     @RabbitListener(queues = "car.reservation.requests")
     public void onRequest(EventEnvelope request) {
+        simulateSlowSupplier();
         CarReservation reservation;
         try {
             // A redelivered request must not reserve a second car.
@@ -53,6 +55,20 @@ public class CarReservationListener {
                 LocalDate.parse((String) p.get("returnDate")),
                 (String) p.get("pickupLocation"),
                 (String) p.get("returnLocation")));
+    }
+
+    // 0 by default. Set travelbook.supplier.delay-ms=10000 to act like a slow external supplier.
+    @Value("${travelbook.supplier.delay-ms:0}")
+    private long delayMs;
+
+    private void simulateSlowSupplier() {
+        if (delayMs <= 0) return;
+        try {
+            Thread.sleep(delayMs);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrupted while waiting for the supplier", ex);
+        }
     }
 
     private void reply(String routingKey, String type, EventEnvelope request, Map<String, Object> payload) {

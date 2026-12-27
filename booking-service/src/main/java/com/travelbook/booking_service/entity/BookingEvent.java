@@ -1,5 +1,6 @@
 package com.travelbook.booking_service.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.Instant;
 import java.util.Map;
@@ -35,6 +36,7 @@ public class BookingEvent {
 
     public UUID getId() { return id; }
     public void setId(UUID id) { this.id = id; }
+    @JsonIgnore
     public Booking getBooking() { return booking; }
     public void setBooking(Booking booking) { this.booking = booking; }
     public String getEventType() { return eventType; }

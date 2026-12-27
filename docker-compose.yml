@@ -1,56 +1,124 @@
+# docker compose up --build   starts everything. docker compose down -v   erases it.
+# Memory is capped so that the whole stack fits on a laptop with 6 GB.
+x-java: &java
+  JAVA_TOOL_OPTIONS: -Xms64m -Xmx192m -XX:+UseSerialGC -XX:TieredStopAtLevel=1
 
 services:
   mysql:
     image: mysql:8.4
-    container_name: travelbook-mysql
-    restart: always
+    command: ["--performance-schema=OFF", "--innodb-buffer-pool-size=128M"]
     environment:
       MYSQL_ROOT_PASSWORD: root123
-      MYSQL_DATABASE: travelbook
-    ports:
-      - "3307:3306"
+    ports: ["3307:3306"]
     volumes:
       - mysql_data:/var/lib/mysql
-    networks:
-      - travelbook-network
+      - ./sql:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot123"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-proot123"]
+      interval: 5s
+      retries: 30
 
   rabbitmq:
     image: rabbitmq:4-management
-    container_name: travelbook-rabbitmq
-    restart: always
-    ports:
-      - "5672:5672"
-      - "15672:15672"
+    ports: ["5672:5672", "15672:15672"]
     environment:
       RABBITMQ_DEFAULT_USER: travelbook
       RABBITMQ_DEFAULT_PASS: travelbook123
-    networks:
-      - travelbook-network
+    healthcheck:
+      # A port check: calling rabbitmq-diagnostics too early can crash the startup.
+      test: ["CMD", "bash", "-c", "</dev/tcp/127.0.0.1/5672"]
+      interval: 5s
+      retries: 30
 
+  booking-service:
+    build: { context: ./booking-service, dockerfile: ../docker/Dockerfile }
+    restart: on-failure
+    ports: ["8088:8088"]
+    environment:
+      <<: *java
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_booking?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_JPA_SHOW_SQL: "false"
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  flight-service:
+    build: { context: ./flight-service, dockerfile: ../docker/Dockerfile }
+    restart: on-failure
+    ports: ["8083:8083"]
+    environment:
+      <<: *java
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_flight?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_JPA_SHOW_SQL: "false"
+      TRAVELBOOK_SUPPLIER_DELAY_MS: ${SUPPLIER_DELAY_MS:-0}
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  hotel-service:
+    build: { context: ./hotel-service, dockerfile: ../docker/Dockerfile }
+    restart: on-failure
+    ports: ["8084:8084"]
+    environment:
+      <<: *java
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_hotel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_JPA_SHOW_SQL: "false"
+      TRAVELBOOK_SUPPLIER_DELAY_MS: ${SUPPLIER_DELAY_MS:-0}
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  car-service:
+    build: { context: ./car-service, dockerfile: ../docker/Dockerfile }
+    restart: on-failure
+    ports: ["8085:8085"]
+    environment:
+      <<: *java
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_car?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_JPA_SHOW_SQL: "false"
+      TRAVELBOOK_SUPPLIER_DELAY_MS: ${SUPPLIER_DELAY_MS:-0}
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  payment-service:
+    build: { context: ./payment-service, dockerfile: ../docker/Dockerfile }
+    restart: on-failure
+    ports: ["8086:8086"]
+    environment:
+      <<: *java
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/db_payment?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_JPA_SHOW_SQL: "false"
+    depends_on:
+      mysql: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+
+  api-gateway:
+    build: { context: ./api-gateway, dockerfile: ../docker/Dockerfile }
+    restart: on-failure
+    ports: ["8080:8080"]
+    environment:
+      <<: *java
+      TRAVELBOOK_SERVICES_BOOKING_URL: http://booking-service:8088
+      TRAVELBOOK_SERVICES_FLIGHT_URL: http://flight-service:8083
+      TRAVELBOOK_SERVICES_HOTEL_URL: http://hotel-service:8084
+      TRAVELBOOK_SERVICES_CAR_URL: http://car-service:8085
+      TRAVELBOOK_SERVICES_PAYMENT_URL: http://payment-service:8086
+
+  # Optional database viewer: docker compose --profile tools up
   phpmyadmin:
     image: phpmyadmin:latest
-    container_name: travelbook-phpmyadmin
-    restart: always
-    depends_on:
-      mysql:
-        condition: service_healthy
-    ports:
-      - "8087:80"
+    profiles: ["tools"]
+    ports: ["8087:80"]
     environment:
       PMA_HOST: mysql
-      PMA_PORT: 3306
-      MYSQL_ROOT_PASSWORD: root123
-    networks:
-      - travelbook-network
+    depends_on:
+      mysql: { condition: service_healthy }
 
 volumes:
   mysql_data:
-
-networks:
-  travelbook-network:
-    driver: bridge

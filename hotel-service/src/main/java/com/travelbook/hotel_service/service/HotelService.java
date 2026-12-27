@@ -65,7 +65,7 @@ public class HotelService {
     }
     @Transactional public HotelReservation reserve(HotelReservationRequest r){
         if(!r.checkOut().isAfter(r.checkIn())) throw new IllegalArgumentException("checkOut must be after checkIn");
-        Room room=roomRepository.findById(r.roomId()).orElseThrow(()->new ResourceNotFoundException("Room not found"));
+        Room room=roomRepository.findForUpdate(r.roomId()).orElseThrow(()->new ResourceNotFoundException("Room not found"));
         int reserved=reservationRepository.reservedRooms(room.getId(),r.checkIn(),r.checkOut());
         int available=(room.getAvailableRooms()==null?0:room.getAvailableRooms())-reserved;
         if(available<r.rooms()) throw new IllegalArgumentException("Not enough rooms available");

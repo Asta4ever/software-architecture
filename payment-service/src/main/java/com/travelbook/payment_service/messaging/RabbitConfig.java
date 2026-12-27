@@ -1,18 +1,73 @@
 package com.travelbook.payment_service.messaging;
+
+import java.util.ArrayList;
+import java.util.List;
 import org.springframework.amqp.core.*;
 import org.springframework.amqp.rabbit.connection.ConnectionFactory;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.converter.Jackson2JsonMessageConverter;
-import org.springframework.context.annotation.*;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+
 @Configuration
 public class RabbitConfig {
- public static final String EXCHANGE="travelbook.events";
- @Bean TopicExchange exchange(){return ExchangeBuilder.topicExchange(EXCHANGE).durable(true).build();}
- @Bean Queue queue(){return QueueBuilder.durable("payment.requests")
-  .withArgument("x-dead-letter-exchange",EXCHANGE).withArgument("x-dead-letter-routing-key","payment.failed").build();}
- @Bean Binding binding(Queue queue,TopicExchange exchange){return BindingBuilder.bind(queue).to(exchange).with("payment.requested");}
- @Bean Jackson2JsonMessageConverter converter(){return new Jackson2JsonMessageConverter();}
- @Bean RabbitTemplate rabbitTemplate(ConnectionFactory c,Jackson2JsonMessageConverter converter){RabbitTemplate t=new RabbitTemplate(c);t.setMessageConverter(converter);return t;}
- @Bean Queue refundQueue(){return QueueBuilder.durable("payment.refunds").build();}
- @Bean Binding refundBinding(TopicExchange exchange){return BindingBuilder.bind(refundQueue()).to(exchange).with("payment.refund.requested");}
+    public static final String EXCHANGE = "travelbook.events";
+    public static final String DEAD_LETTER_EXCHANGE = "travelbook.dlx";
+
+    @Bean
+    TopicExchange exchange() {
+        return ExchangeBuilder.topicExchange(EXCHANGE).durable(true).build();
+    }
+
+    @Bean
+    Queue queue() {
+        return work("payment.requests");
+    }
+
+    @Bean
+    Binding queueBinding() {
+        return BindingBuilder.bind(queue()).to(exchange()).with("payment.requested");
+    }
+
+    @Bean
+    Queue refundQueue() {
+        return work("payment.refunds");
+    }
+
+    @Bean
+    Binding refundQueueBinding() {
+        return BindingBuilder.bind(refundQueue()).to(exchange()).with("payment.refund.requested");
+    }
+
+    // A message still failing after the retries lands in "<queue>.dlq".
+    @Bean
+    Declarables deadLetterQueues() {
+        DirectExchange dead = new DirectExchange(DEAD_LETTER_EXCHANGE, true, false);
+        List<Declarable> declarables = new ArrayList<>(List.of(dead));
+        for (String name : new String[] {"payment.requests", "payment.refunds"}) {
+            Queue queue = QueueBuilder.durable(name + ".dlq").build();
+            declarables.add(queue);
+            declarables.add(BindingBuilder.bind(queue).to(dead).with(name));
+        }
+        return new Declarables(declarables);
+    }
+
+    private static Queue work(String name) {
+        return QueueBuilder.durable(name)
+                .deadLetterExchange(DEAD_LETTER_EXCHANGE)
+                .deadLetterRoutingKey(name)
+                .build();
+    }
+
+    @Bean
+    Jackson2JsonMessageConverter converter() {
+        return new Jackson2JsonMessageConverter();
+    }
+
+    @Bean
+    RabbitTemplate rabbitTemplate(ConnectionFactory connectionFactory, Jackson2JsonMessageConverter converter) {
+        RabbitTemplate template = new RabbitTemplate(connectionFactory);
+        template.setMessageConverter(converter);
+        return template;
+    }
 }

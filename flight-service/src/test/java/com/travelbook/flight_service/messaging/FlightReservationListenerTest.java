@@ -49,7 +49,7 @@ class FlightReservationListenerTest {
 
         listener.onRequest(request);
 
-        assertEquals("FlightReservationFailed", reply("flight.reservation.failed").eventType());
+        assertEquals("FlightReservationFailed", reply("flight.reservation.failed").type());
     }
 
     // Booking sends its own class name in the header: the listener's parameter type must win.

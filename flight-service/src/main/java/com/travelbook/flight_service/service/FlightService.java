@@ -90,7 +90,7 @@ public class FlightService {
     public FlightReservation reserve(FlightReservationRequest request) {
         List<FlightReservation> existing = reservationRepository.findByBookingId(request.bookingId());
         if (!existing.isEmpty()) return existing.get(0);
-        Flight flight = flightRepository.findById(request.flightId())
+        Flight flight = flightRepository.findForUpdate(request.flightId())
                 .orElseThrow(() -> new ResourceNotFoundException("Flight not found"));
         if (flight.getAvailableSeats() < request.seats()) throw new IllegalArgumentException("Not enough seats available");
         flight.setAvailableSeats(flight.getAvailableSeats() - request.seats());

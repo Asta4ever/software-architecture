@@ -36,12 +36,12 @@ public class BookingEventListener {
 
         BookingEvent event = new BookingEvent();
         event.setBooking(booking);
-        event.setEventType(envelope.eventType());
+        event.setEventType(envelope.type());
         event.setEventId(envelope.eventId());
         event.setEventData(Map.of("eventId", envelope.eventId().toString(), "payload", envelope.payload()));
         events.save(event);
 
-        switch (envelope.eventType()) {
+        switch (envelope.type()) {
             case "FlightReserved" -> reserved(booking, BookingItemType.FLIGHT, envelope);
             case "HotelReserved" -> reserved(booking, BookingItemType.HOTEL, envelope);
             case "CarReserved" -> reserved(booking, BookingItemType.CAR, envelope);
@@ -64,6 +64,6 @@ public class BookingEventListener {
 
     private String reason(EventEnvelope envelope) {
         Object reason = envelope.payload() instanceof Map<?, ?> payload ? payload.get("reason") : null;
-        return reason == null ? envelope.eventType() : envelope.eventType() + ": " + reason;
+        return reason == null ? envelope.type() : envelope.type() + ": " + reason;
     }
 }
