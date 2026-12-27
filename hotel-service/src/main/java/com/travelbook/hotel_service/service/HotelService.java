@@ -14,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class HotelService {
+    private static final Set<String> SORTABLE_HOTEL_FIELDS =
+            Set.of("id", "name", "city", "country", "address", "stars");
+
     private final HotelRepository hotelRepository;
     private final RoomRepository roomRepository;
     private final HotelReservationRepository reservationRepository;
@@ -34,7 +37,20 @@ public class HotelService {
         if(!hotelRepository.existsById(id)) throw new ResourceNotFoundException("Hotel not found");
         hotelRepository.deleteById(id);
     }
-    @Transactional(readOnly=true) public Page<HotelResponse> list(Pageable p){return hotelRepository.findAll(p).map(this::toHotel);}
+    @Transactional(readOnly=true)
+    public Page<HotelResponse> list(Pageable p) {
+        String unsupportedField = p.getSort().stream()
+                .map(Sort.Order::getProperty)
+                .filter(property -> !SORTABLE_HOTEL_FIELDS.contains(property))
+                .findFirst()
+                .orElse(null);
+        if (unsupportedField != null) {
+            throw new IllegalArgumentException(
+                    "Unsupported hotel sort field '" + unsupportedField
+                            + "'. Supported fields: id, name, city, country, address, stars.");
+        }
+        return hotelRepository.findAll(p).map(this::toHotel);
+    }
     @Transactional(readOnly=true) public HotelResponse get(UUID id){return toHotel(hotelRepository.findById(id).orElseThrow(()->new ResourceNotFoundException("Hotel not found"))); }
     @Transactional(readOnly=true) public List<HotelResponse> search(String city,String country,Integer stars){
         return hotelRepository.findAll().stream()
