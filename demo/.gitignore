@@ -1,3 +1,5 @@
 logs/
 pids.txt
 seed.json
+swagger-booking.json
+loaded-bookings.txt

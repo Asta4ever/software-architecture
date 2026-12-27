@@ -1,0 +1,23 @@
+{
+  "flights": [
+    { "key": "paris",    "airline": "Tunisair", "flightNumber": "TU716",  "departureCity": "Tunis", "destination": "Paris",    "departureDate": "2027-07-10", "departureTime": "08:00", "arrivalDate": "2027-07-10", "arrivalTime": "11:30", "totalSeats": 150, "price": 180, "currency": "EUR" },
+    { "key": "istanbul", "airline": "Turkish Airlines", "flightNumber": "TK662", "departureCity": "Tunis", "destination": "Istanbul", "departureDate": "2027-07-15", "departureTime": "13:15", "arrivalDate": "2027-07-15", "arrivalTime": "17:45", "totalSeats": 120, "price": 220, "currency": "EUR" },
+    { "key": "rome",     "airline": "ITA Airways", "flightNumber": "AZ865", "departureCity": "Tunis", "destination": "Rome",     "departureDate": "2027-07-20", "departureTime": "09:40", "arrivalDate": "2027-07-20", "arrivalTime": "11:00", "totalSeats": 2,   "price": 130, "currency": "EUR" }
+  ],
+  "hotels": [
+    { "key": "paris",    "name": "Hotel Lumiere",   "city": "Paris",    "country": "France", "address": "12 Rue de Rivoli",     "stars": 4, "room": { "type": "double", "pricePerNight": 110, "capacity": 2, "rooms": 20 } },
+    { "key": "istanbul", "name": "Bosphorus Palace", "city": "Istanbul", "country": "Turkey", "address": "5 Istiklal Avenue",    "stars": 5, "room": { "type": "double", "pricePerNight": 95,  "capacity": 2, "rooms": 15 } },
+    { "key": "rome",     "name": "Albergo Roma",    "city": "Rome",     "country": "Italy",  "address": "30 Via del Corso",     "stars": 3, "room": { "type": "double", "pricePerNight": 80,  "capacity": 2, "rooms": 10 } }
+  ],
+  "cars": [
+    { "key": "paris",    "brand": "Peugeot", "model": "208",   "category": "economy", "city": "Paris",    "pickupLocation": "Orly Airport",     "returnLocation": "Orly Airport",     "pricePerDay": 35, "currency": "EUR" },
+    { "key": "istanbul", "brand": "Renault", "model": "Clio",  "category": "economy", "city": "Istanbul", "pickupLocation": "Istanbul Airport", "returnLocation": "Istanbul Airport", "pricePerDay": 30, "currency": "EUR" },
+    { "key": "rome",     "brand": "Fiat",    "model": "500",   "category": "economy", "city": "Rome",     "pickupLocation": "Fiumicino Airport", "returnLocation": "Fiumicino Airport", "pricePerDay": 40, "currency": "EUR" }
+  ],
+  "trips": [
+    { "label": "Amira - Paris, confirmed",            "city": "paris",    "passenger": "Amira Ben Salah", "seats": 1, "from": "2027-07-10", "to": "2027-07-14" },
+    { "label": "Youssef - Istanbul, confirmed",       "city": "istanbul", "passenger": "Youssef Trabelsi", "seats": 2, "from": "2027-07-15", "to": "2027-07-18" },
+    { "label": "Sarra - Rome, not enough seats",      "city": "rome",     "passenger": "Sarra Gharbi",    "seats": 3, "from": "2027-07-20", "to": "2027-07-23" },
+    { "label": "Mehdi - Paris, cancelled and refunded", "city": "paris",  "passenger": "Mehdi Jlassi",    "seats": 1, "from": "2027-07-24", "to": "2027-07-27", "cancel": true }
+  ]
+}
