@@ -1,6 +1,7 @@
 package com.travelbook.hotel_service.entity;
 
 import com.travelbook.hotel_service.enums.HotelReservationStatus;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -60,7 +61,10 @@ public class HotelReservation {
     public void setBookingId(UUID bookingId) { this.bookingId = bookingId; }
     public UUID getUserId() { return userId; }
     public void setUserId(UUID userId) { this.userId = userId; }
+    // The answer carries only the id: serializing the lazy entity fails.
+    @JsonIgnore
     public Room getRoom() { return room; }
+    public UUID getRoomId() { return room == null ? null : room.getId(); }
     public void setRoom(Room room) { this.room = room; }
     public LocalDate getCheckIn() { return checkIn; }
     public void setCheckIn(LocalDate checkIn) { this.checkIn = checkIn; }
